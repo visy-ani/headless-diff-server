@@ -1,36 +1,143 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# DOM Contract Monitor
+
+A headless browser system for monitoring AI platform DOM stability. Detects structural changes that could break widget injection before users report issues.
+
+## Features
+
+- 🔍 **Daily DOM Monitoring** - Automated checks via Vercel Cron
+- 🧠 **Smart Comparison** - Distinguishes breaking vs. safe changes
+- 📊 **Dashboard** - Visual status overview for all platforms
+- 🔒 **Hash-based Detection** - Normalized DOM signatures with SHA-256
+- 🔐 **Persistent Authentication** - Save login sessions for gated platforms
+
+## Supported Platforms
+
+| Platform | URL | Requires Auth |
+|----------|-----|---------------|
+| ChatGPT | chatgpt.com | ✅ |
+| Claude | claude.ai | ✅ |
+| Grok | grok.com | ✅ |
+| Gemini | gemini.google.com | ✅ |
+| Perplexity | perplexity.ai | ❌ |
+| Copilot | copilot.microsoft.com | ❌ |
 
 ## Getting Started
 
-First, run the development server:
+### Installation
+
+```bash
+npm install
+npx playwright install chromium
+```
+
+### Authentication Setup
+
+For platforms requiring login, run the interactive login script:
+
+```bash
+# Log into ChatGPT
+npx ts-node scripts/login.ts chatgpt
+
+# Log into Claude
+npx ts-node scripts/login.ts claude
+
+# Log into Grok
+npx ts-node scripts/login.ts grok
+
+# Log into Gemini
+npx ts-node scripts/login.ts gemini
+```
+
+This opens a visible browser where you log in manually. Your session is saved to the `auth/` folder.
+
+### Development
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) to view the dashboard.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Manual Platform Check
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+# Check a single platform
+curl http://localhost:3000/api/check/chatgpt
 
-## Learn More
+# Run all platform checks
+curl http://localhost:3000/api/cron
 
-To learn more about Next.js, take a look at the following resources:
+# View auth status
+curl http://localhost:3000/api/auth
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Deployment
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Vercel
 
-## Deploy on Vercel
+1. Push to GitHub
+2. Import to Vercel
+3. Set environment variable `CRON_SECRET` in Vercel dashboard
+4. Deploy
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The cron job runs daily at 6:00 AM UTC automatically.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+> ⚠️ **Note**: For Vercel deployment, auth files need to be committed or stored in a persistent volume. Consider using Vercel KV for auth persistence in production.
+
+## API Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/cron` | GET/POST | Run all platform checks |
+| `/api/check/[platform]` | GET/POST | Check single platform |
+| `/api/status` | GET | Get dashboard data |
+| `/api/auth` | GET | View auth status for all platforms |
+
+## Project Structure
+
+```
+.
+├── src/
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── cron/route.ts
+│   │   │   ├── check/[platform]/route.ts
+│   │   │   ├── status/route.ts
+│   │   │   └── auth/route.ts
+│   │   ├── page.tsx
+│   │   └── globals.css
+│   └── lib/
+│       ├── platforms/         # Platform configurations
+│       ├── extractor/         # Playwright DOM extraction
+│       ├── diff/              # Comparison logic
+│       ├── storage/           # State persistence
+│       └── auth/              # Authentication storage
+├── scripts/
+│   └── login.ts               # Interactive login script
+├── auth/                      # Saved auth states (gitignored)
+└── data/                      # Platform state storage
+```
+
+## How It Works
+
+1. **Authentication** - Load saved cookies/localStorage for gated platforms
+2. **Navigation** - Playwright opens each AI platform
+3. **Extraction** - Locates input element and anchor container
+4. **Normalization** - Strips dynamic content (random IDs, styles)
+5. **Hashing** - Creates SHA-256 signature
+6. **Comparison** - Detects changes, classifies as safe/breaking
+7. **Storage** - Persists state for historical comparison
+
+### Breaking vs Safe Changes
+
+**Breaking** (alerts you):
+- Input element tag changed (textarea → div)
+- Input type changed (standard → contenteditable)
+- Anchor root tag changed
+- Significant depth change (>2 levels)
+- Child element order changed near input
+
+**Safe** (logged only):
+- Class name changes
+- Minor depth adjustments
+- Wrapper elements added above anchor
